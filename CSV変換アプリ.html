@@ -1,0 +1,387 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>CSV → Excel 変換アプリ</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: 'Helvetica Neue', Arial, 'Hiragino Kaku Gothic ProN', 'Meiryo', sans-serif; background: #f4f5f7; color: #1a1a2e; min-height: 100vh; padding: 2rem 1rem; }
+  h1 { font-size: 20px; font-weight: 600; margin-bottom: 1.5rem; color: #1a1a2e; display: flex; align-items: center; gap: 10px; }
+  h1 span { font-size: 13px; font-weight: 400; color: #666; }
+  .card { background: #fff; border-radius: 12px; border: 1px solid #e2e4e9; padding: 1.25rem; margin-bottom: 1rem; }
+  .card-title { font-size: 13px; font-weight: 600; color: #555; margin-bottom: 1rem; display: flex; align-items: center; gap: 7px; }
+  .drop-zone { border: 2px dashed #c5c9d4; border-radius: 10px; padding: 2rem; text-align: center; cursor: pointer; transition: all 0.15s; }
+  .drop-zone:hover, .drop-zone.drag-over { border-color: #4a6cf7; background: #f0f3ff; }
+  .drop-zone.has-file { border-color: #22c55e; background: #f0fdf4; }
+  .drop-zone .icon { font-size: 32px; margin-bottom: 8px; }
+  .drop-zone p { font-size: 14px; color: #666; }
+  .drop-zone.has-file p { color: #16a34a; font-weight: 500; }
+  .action-row { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 1rem; }
+  .btn { font-size: 13px; padding: 6px 14px; border-radius: 8px; border: 1px solid #dde1ea; background: #f7f8fa; cursor: pointer; color: #333; display: inline-flex; align-items: center; gap: 6px; font-family: inherit; transition: all 0.1s; }
+  .btn:hover { border-color: #bbb; background: #eef0f5; }
+  .btn.primary { background: #4a6cf7; color: #fff; border-color: #4a6cf7; }
+  .btn.primary:hover { background: #3a5ce6; }
+  .save-row { display: flex; gap: 8px; align-items: center; margin-bottom: 1rem; }
+  .save-row input { flex: 1; font-size: 13px; padding: 7px 12px; border-radius: 8px; border: 1px solid #dde1ea; font-family: inherit; outline: none; }
+  .save-row input:focus { border-color: #4a6cf7; box-shadow: 0 0 0 3px rgba(74,108,247,0.12); }
+  .preset-bar { display: flex; gap: 6px; flex-wrap: wrap; min-height: 32px; align-items: center; }
+  .preset-chip { font-size: 12px; padding: 4px 10px; border-radius: 20px; background: #eef0f5; border: 1px solid #dde1ea; cursor: pointer; color: #333; display: inline-flex; align-items: center; gap: 5px; transition: all 0.1s; user-select: none; }
+  .preset-chip:hover { background: #e0e4f0; }
+  .preset-chip.builtin { background: #eff6ff; border-color: #bfdbfe; color: #1d4ed8; }
+  .preset-chip .del { color: #aaa; font-size: 14px; line-height: 1; margin-left: 2px; }
+  .preset-chip .del:hover { color: #dc2626; }
+  .no-presets { font-size: 12px; color: #aaa; }
+  .cols-area { display: flex; gap: 1rem; }
+  .col-panel { flex: 1; min-width: 0; }
+  .col-label { font-size: 12px; color: #888; margin-bottom: 8px; font-weight: 500; }
+  .col-scroll { max-height: 320px; overflow-y: auto; padding-right: 2px; }
+  .col-scroll::-webkit-scrollbar { width: 4px; }
+  .col-scroll::-webkit-scrollbar-track { background: #f0f0f0; border-radius: 2px; }
+  .col-scroll::-webkit-scrollbar-thumb { background: #ccc; border-radius: 2px; }
+  .col-item { background: #f7f8fa; border: 1px solid #e2e4e9; border-radius: 8px; padding: 7px 12px; margin-bottom: 5px; font-size: 13px; cursor: pointer; display: flex; align-items: center; gap: 6px; transition: all 0.1s; user-select: none; }
+  .col-item:hover { border-color: #4a6cf7; background: #f0f3ff; }
+  .col-item.selected { background: #eff6ff; border-color: #93c5fd; color: #1d4ed8; }
+  .col-item .badge { margin-left: auto; font-size: 10px; background: #4a6cf7; color: #fff; border-radius: 4px; padding: 1px 5px; }
+  .selected-item { background: #fff; border: 1px solid #e2e4e9; border-radius: 8px; padding: 7px 12px; margin-bottom: 5px; font-size: 13px; display: flex; align-items: center; gap: 8px; cursor: grab; transition: box-shadow 0.1s; }
+  .selected-item:hover { box-shadow: 0 2px 8px rgba(0,0,0,0.08); }
+  .selected-item.dragging { opacity: 0.35; }
+  .drag-handle { color: #bbb; font-size: 15px; cursor: grab; }
+  .remove-btn { margin-left: auto; color: #ccc; cursor: pointer; font-size: 18px; line-height: 1; transition: color 0.1s; }
+  .remove-btn:hover { color: #dc2626; }
+  .empty-hint { font-size: 13px; color: #bbb; padding: 1.5rem 1rem; text-align: center; border: 1.5px dashed #e2e4e9; border-radius: 10px; }
+  .convert-area { display: flex; gap: 10px; }
+  .convert-btn { flex: 1; padding: 12px; font-size: 14px; font-weight: 600; background: linear-gradient(135deg, #4a6cf7, #6a3de8); color: #fff; border: none; border-radius: 10px; cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 8px; font-family: inherit; transition: opacity 0.15s, transform 0.1s; }
+  .convert-btn.zip { background: linear-gradient(135deg, #059669, #0d9488); }
+  .convert-btn:hover { opacity: 0.92; transform: translateY(-1px); }
+  .convert-btn:active { transform: translateY(0); }
+  .convert-btn:disabled { opacity: 0.4; cursor: not-allowed; transform: none; }
+  .zip-settings { background: #f0fdf4; border: 1px solid #bbf7d0; border-radius: 10px; padding: 1rem; margin-bottom: 1rem; }
+  .zip-settings label { font-size: 12px; color: #555; display: block; margin-bottom: 6px; font-weight: 500; }
+  .zip-settings select { font-size: 13px; padding: 6px 10px; border-radius: 8px; border: 1px solid #dde1ea; font-family: inherit; background: #fff; width: 100%; outline: none; }
+  .zip-settings .hint { font-size: 11px; color: #888; margin-top: 4px; }
+  .status { font-size: 13px; color: #888; margin-top: 10px; text-align: center; min-height: 20px; }
+  .status.ok { color: #16a34a; }
+  .status.err { color: #dc2626; }
+  .hint-text { font-size: 12px; color: #aaa; margin-top: 6px; }
+</style>
+</head>
+<body>
+
+<h1>📊 CSV → Excel 変換アプリ <span>施設台帳データ整形ツール</span></h1>
+
+<div class="card">
+  <div class="card-title">📁 CSVファイルを選択</div>
+  <div class="drop-zone" id="dropZone" onclick="document.getElementById('fileInput').click()">
+    <div class="icon">📄</div>
+    <p id="dropLabel">クリックまたはドラッグ＆ドロップ</p>
+    <p style="font-size:12px;color:#aaa;margin-top:4px;">Shift-JIS / UTF-8 対応 ・ CSV / TSV</p>
+  </div>
+  <input type="file" id="fileInput" accept=".csv,.tsv,.txt" style="display:none">
+</div>
+
+<div class="card">
+  <div class="card-title">🔖 プリセット管理</div>
+  <div class="action-row">
+    <button class="btn" onclick="showSavePreset()">＋ 現在の列を保存</button>
+    <button class="btn" onclick="exportPresets()">⬇ 書き出し（JSON）</button>
+    <button class="btn" onclick="document.getElementById('importInput').click()">⬆ 読み込み（JSON）</button>
+    <input type="file" id="importInput" accept=".json" style="display:none">
+  </div>
+  <div class="save-row" id="saveRow" style="display:none">
+    <input id="presetNameInput" type="text" placeholder="プリセット名（例：大型スノーポール）">
+    <button class="btn primary" onclick="savePreset()">保存</button>
+    <button class="btn" onclick="document.getElementById('saveRow').style.display='none'">キャンセル</button>
+  </div>
+  <div class="preset-bar" id="presetBar">
+    <span class="no-presets">保存済みプリセットはまだありません</span>
+  </div>
+  <p class="hint-text">💡 プリセットは「書き出し（JSON）」でファイル保存しておくと、PCが変わっても使えます</p>
+</div>
+
+<div class="card" id="colSection" style="display:none">
+  <div class="card-title">🔀 列の選択と並べ替え</div>
+  <div class="cols-area">
+    <div class="col-panel">
+      <div class="col-label">元データの列（クリックで追加）</div>
+      <div class="col-scroll" id="srcCols"></div>
+    </div>
+    <div class="col-panel">
+      <div class="col-label">出力列（ドラッグで並べ替え）</div>
+      <div class="col-scroll" id="selectedCols"></div>
+      <div id="emptyHint" class="empty-hint">← 左から列を選んでください</div>
+    </div>
+  </div>
+</div>
+
+<div class="card" id="convertSection" style="display:none">
+  <div class="card-title">⬇ 変換・ダウンロード</div>
+
+  <div class="zip-settings">
+    <label>📁 ZIP出力のシート分割方法</label>
+    <select id="groupByCol">
+      <option value="">── シート分割しない（1シートで出力）──</option>
+    </select>
+    <p class="hint">※ 列を選ぶと「YH_路線名」形式でシートを分割してZIP保存できます</p>
+  </div>
+
+  <div class="convert-area">
+    <button class="convert-btn" onclick="doConvert()">📄 Excelで出力</button>
+    <button class="convert-btn zip" onclick="doConvertZip()">📦 フォルダ(ZIP)で出力</button>
+  </div>
+  <div class="status" id="statusMsg"></div>
+</div>
+
+<script>
+let csvData=[], csvHeaders=[], selectedColumns=[], dragSrcIdx=null, fileName='';
+let presets={};
+try { presets=JSON.parse(localStorage.getItem('csvConverterPresets3')||'{}'); } catch(e){}
+
+const BUILTIN={'大型スノーポール':['施設名','路線名','施設ID','横断区分','施設形式名','現況SP(自)','所在地','設置年度','西暦設置年']};
+
+function detectEncoding(buf){
+  const a=new Uint8Array(buf);
+  for(let i=0;i<Math.min(a.length-2,3000);i++){
+    if(a[i]===0xEF&&a[i+1]===0xBB&&a[i+2]===0xBF)return'utf-8';
+    if((a[i]>=0x81&&a[i]<=0x9F)||(a[i]>=0xE0&&a[i]<=0xFC))return'shift-jis';
+  }
+  return'utf-8';
+}
+
+function parseCSV(text){
+  const lines=text.trim().split(/\r?\n/);
+  const delim=lines[0].includes('\t')?'\t':',';
+  return lines.map(line=>{
+    const row=[];let cur='',inQ=false;
+    for(const c of line){
+      if(c==='"')inQ=!inQ;
+      else if(c===delim&&!inQ){row.push(cur.trim());cur='';}
+      else cur+=c;
+    }
+    row.push(cur.trim());return row;
+  });
+}
+
+function normalizeNendo(v){
+  if(!v)return v;
+  return String(v).replace(/年$/,'').trim().replace(/^H0(\d)$/,'H$1');
+}
+
+function loadFile(file){
+  fileName=file.name.replace(/\.[^.]+$/,'');
+  const r=new FileReader();
+  r.onload=e=>{
+    const enc=detectEncoding(e.target.result);
+    const text=new TextDecoder(enc).decode(e.target.result);
+    const rows=parseCSV(text);
+    csvHeaders=rows[0];csvData=rows.slice(1);
+    document.getElementById('dropLabel').textContent=`✓ ${file.name}（${csvData.length}行・${csvHeaders.length}列）`;
+    document.getElementById('dropZone').classList.add('has-file');
+    selectedColumns=[];
+    renderSrcCols();renderSelectedCols();
+    updateGroupByOptions();
+    document.getElementById('colSection').style.display='';
+    document.getElementById('convertSection').style.display='';
+  };
+  r.readAsArrayBuffer(file);
+}
+
+function updateGroupByOptions(){
+  const sel=document.getElementById('groupByCol');
+  sel.innerHTML='<option value="">── シート分割しない（1シートで出力）──</option>';
+  csvHeaders.forEach(h=>{
+    const opt=document.createElement('option');
+    opt.value=h; opt.textContent=h;
+    if(h==='路線名') opt.selected=true;
+    sel.appendChild(opt);
+  });
+}
+
+function renderSrcCols(){
+  const el=document.getElementById('srcCols');el.innerHTML='';
+  csvHeaders.forEach(col=>{
+    const d=document.createElement('div');
+    d.className='col-item'+(selectedColumns.includes(col)?' selected':'');
+    d.innerHTML=`<span style="flex:1">${col}</span>${selectedColumns.includes(col)?'<span class="badge">✓</span>':''}`;
+    d.onclick=()=>toggleCol(col);
+    el.appendChild(d);
+  });
+}
+
+function toggleCol(col){
+  selectedColumns.includes(col)?selectedColumns=selectedColumns.filter(c=>c!==col):selectedColumns.push(col);
+  renderSrcCols();renderSelectedCols();
+}
+
+function renderSelectedCols(){
+  const el=document.getElementById('selectedCols');
+  document.getElementById('emptyHint').style.display=selectedColumns.length?'none':'';
+  el.innerHTML='';
+  selectedColumns.forEach((col,idx)=>{
+    const d=document.createElement('div');
+    d.className='selected-item';d.draggable=true;d.dataset.idx=idx;
+    d.innerHTML=`<span class="drag-handle">⠿</span><span style="flex:1;font-size:13px;">${col}</span><span class="remove-btn" title="削除">×</span>`;
+    d.querySelector('.remove-btn').onclick=()=>toggleCol(col);
+    d.addEventListener('dragstart',()=>{dragSrcIdx=idx;setTimeout(()=>d.classList.add('dragging'),0);});
+    d.addEventListener('dragend',()=>d.classList.remove('dragging'));
+    d.addEventListener('dragover',e=>{e.preventDefault();});
+    d.addEventListener('drop',e=>{
+      e.preventDefault();
+      if(dragSrcIdx===null||dragSrcIdx===idx)return;
+      const m=selectedColumns.splice(dragSrcIdx,1)[0];
+      selectedColumns.splice(idx,0,m);
+      dragSrcIdx=null;renderSelectedCols();
+    });
+    el.appendChild(d);
+  });
+}
+
+function savePresetsToStorage(){localStorage.setItem('csvConverterPresets3',JSON.stringify(presets));}
+
+function renderPresets(){
+  const bar=document.getElementById('presetBar');bar.innerHTML='';
+  const all={...BUILTIN,...presets};
+  const keys=Object.keys(all);
+  if(!keys.length){bar.innerHTML='<span class="no-presets">保存済みプリセットはまだありません</span>';return;}
+  keys.forEach(name=>{
+    const cols=all[name];const isB=!!BUILTIN[name];
+    const chip=document.createElement('div');chip.className='preset-chip'+(isB?' builtin':'');
+    chip.innerHTML=`<span onclick="applyPreset(${JSON.stringify(cols).replace(/'/g,'&#39;')})">${name}</span>${!isB?`<span class="del" onclick="deletePreset('${name}')">×</span>`:''}`;
+    bar.appendChild(chip);
+  });
+}
+
+function applyPreset(cols){
+  if(!csvHeaders.length){setStatus('先にCSVを読み込んでください','err');return;}
+  selectedColumns=cols.filter(c=>csvHeaders.includes(c));
+  renderSrcCols();renderSelectedCols();
+  setStatus('','');
+}
+
+function showSavePreset(){
+  if(!selectedColumns.length){setStatus('先に列を選択してください','err');return;}
+  document.getElementById('saveRow').style.display='flex';
+  document.getElementById('presetNameInput').focus();
+}
+
+function savePreset(){
+  const name=document.getElementById('presetNameInput').value.trim();
+  if(!name)return;
+  presets[name]=[...selectedColumns];
+  savePresetsToStorage();
+  document.getElementById('saveRow').style.display='none';
+  document.getElementById('presetNameInput').value='';
+  renderPresets();
+  setStatus(`✓ 「${name}」を保存しました`,'ok');
+}
+
+function deletePreset(name){
+  if(!confirm(`「${name}」を削除しますか？`))return;
+  delete presets[name];savePresetsToStorage();renderPresets();
+}
+
+function exportPresets(){
+  const all={...BUILTIN,...presets};
+  const blob=new Blob([JSON.stringify(all,null,2)],{type:'application/json'});
+  const a=document.createElement('a');a.href=URL.createObjectURL(blob);
+  a.download='shisetsu_presets.json';a.click();
+  setStatus('✓ プリセットを書き出しました','ok');
+}
+
+document.getElementById('importInput').addEventListener('change',e=>{
+  const file=e.target.files[0];if(!file)return;
+  const r=new FileReader();
+  r.onload=ev=>{
+    try{
+      const data=JSON.parse(ev.target.result);let count=0;
+      Object.entries(data).forEach(([name,cols])=>{if(Array.isArray(cols)&&!BUILTIN[name]){presets[name]=cols;count++;}});
+      savePresetsToStorage();renderPresets();
+      setStatus(`✓ ${count}件のプリセットを読み込みました`,'ok');
+    }catch{setStatus('JSONの読み込みに失敗しました','err');}
+    e.target.value='';
+  };
+  r.readAsText(file);
+});
+
+function buildRowData(row){
+  const idx={};csvHeaders.forEach((h,i)=>idx[h]=i);
+  return selectedColumns.map(col=>{
+    const i=idx[col];if(i===undefined)return'';
+    let v=row[i]||'';
+    if(col==='設置年度'||col==='廃止年度')v=normalizeNendo(v);
+    const n=Number(v);return(v!==''&&!isNaN(n))?n:v;
+  });
+}
+
+function makeSheet(rows){
+  const wsData=[selectedColumns,...rows.map(buildRowData)];
+  const ws=XLSX.utils.aoa_to_sheet(wsData);
+  ws['!cols']=selectedColumns.map(c=>({wch:Math.max(c.length*2.8,10)}));
+  return ws;
+}
+
+function doConvert(){
+  if(!selectedColumns.length||!csvData.length){setStatus('列を選択してください','err');return;}
+  const wb=XLSX.utils.book_new();
+  const ws=makeSheet(csvData);
+  XLSX.utils.book_append_sheet(wb,ws,'出力データ');
+  XLSX.writeFile(wb,fileName+'_変換済.xlsx');
+  setStatus(`✓ ${csvData.length}行 × ${selectedColumns.length}列を変換しました`,'ok');
+}
+
+async function doConvertZip(){
+  if(!selectedColumns.length||!csvData.length){setStatus('列を選択してください','err');return;}
+  const groupBy=document.getElementById('groupByCol').value;
+  const srcIdx={};csvHeaders.forEach((h,i)=>srcIdx[h]=i);
+
+  const wb=XLSX.utils.book_new();
+
+  if(groupBy){
+    // 路線名などでグループ分けしてシートを作成
+    const groups={};
+    csvData.forEach(row=>{
+      const key=row[srcIdx[groupBy]]||'不明';
+      if(!groups[key])groups[key]=[];
+      groups[key].push(row);
+    });
+    Object.entries(groups).forEach(([key,rows])=>{
+      const sheetName=('YH_'+key).slice(0,31);
+      XLSX.utils.book_append_sheet(wb,makeSheet(rows),sheetName);
+    });
+    setStatus(`✓ ${Object.keys(groups).length}シート作成中...`,'ok');
+  } else {
+    XLSX.utils.book_append_sheet(wb,makeSheet(csvData),'出力データ');
+  }
+
+  // xlsxをバイナリに変換
+  const xlsxBin=XLSX.write(wb,{bookType:'xlsx',type:'array'});
+
+  // JSZipでzip作成（文字コードUTF-8で英数字ファイル名）
+  const zip=new JSZip();
+  const folderName='shisetsu_data';
+  const xlsxName='shisetsu_data.xlsx';
+  zip.folder(folderName).file(xlsxName, xlsxBin);
+
+  const zipBlob=await zip.generateAsync({type:'blob',mimeType:'application/zip'});
+  const a=document.createElement('a');
+  a.href=URL.createObjectURL(zipBlob);
+  a.download='shisetsu_data.zip';
+  a.click();
+  setStatus(`✓ ZIP保存完了！解凍後 ${folderName}/${xlsxName} を開いてください`,'ok');
+}
+
+function setStatus(msg,type){const el=document.getElementById('statusMsg');el.textContent=msg;el.className='status'+(type?' '+type:'');}
+
+const dz=document.getElementById('dropZone');
+dz.addEventListener('dragover',e=>{e.preventDefault();dz.classList.add('drag-over');});
+dz.addEventListener('dragleave',()=>dz.classList.remove('drag-over'));
+dz.addEventListener('drop',e=>{e.preventDefault();dz.classList.remove('drag-over');if(e.dataTransfer.files[0])loadFile(e.dataTransfer.files[0]);});
+document.getElementById('fileInput').addEventListener('change',e=>{if(e.target.files[0])loadFile(e.target.files[0]);});
+document.getElementById('presetNameInput').addEventListener('keydown',e=>{if(e.key==='Enter')savePreset();});
+
+renderPresets();
+</script>
+</body>
+</html>

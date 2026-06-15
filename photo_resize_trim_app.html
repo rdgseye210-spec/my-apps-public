@@ -1,0 +1,372 @@
+
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:var(--font-sans)}
+#app{padding:1rem 0;max-width:680px}
+.section{background:var(--color-background-primary);border:0.5px solid var(--color-border-tertiary);border-radius:var(--border-radius-lg);padding:1.25rem;margin-bottom:1rem}
+.section-title{font-size:13px;font-weight:500;color:var(--color-text-secondary);margin-bottom:1rem;text-transform:uppercase;letter-spacing:.05em}
+.drop-zone{border:1.5px dashed var(--color-border-secondary);border-radius:var(--border-radius-lg);padding:2.5rem 1rem;text-align:center;cursor:pointer;transition:background .15s}
+.drop-zone:hover,.drop-zone.drag-over{background:var(--color-background-secondary)}
+.drop-zone i{font-size:32px;color:var(--color-text-secondary);display:block;margin-bottom:.5rem}
+.drop-zone p{color:var(--color-text-secondary);font-size:14px}
+.drop-zone small{font-size:12px;color:var(--color-text-tertiary)}
+.canvas-wrap{position:relative;overflow:hidden;background:#111;border-radius:var(--border-radius-md);cursor:crosshair;user-select:none;display:flex;align-items:center;justify-content:center}
+#preview-canvas{display:block;max-width:100%;max-height:380px}
+.crop-overlay{position:absolute;inset:0;pointer-events:none}
+.crop-box{position:absolute;border:2px solid #fff;box-shadow:0 0 0 9999px rgba(0,0,0,.5)}
+.crop-handle{position:absolute;width:10px;height:10px;background:#fff;border-radius:2px}
+.ch-tl{top:-5px;left:-5px;cursor:nw-resize}
+.ch-tr{top:-5px;right:-5px;cursor:ne-resize}
+.ch-bl{bottom:-5px;left:-5px;cursor:sw-resize}
+.ch-br{bottom:-5px;right:-5px;cursor:se-resize}
+.preset-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(110px,1fr));gap:8px}
+.preset-btn{background:var(--color-background-secondary);border:0.5px solid var(--color-border-tertiary);border-radius:var(--border-radius-md);padding:.5rem .75rem;cursor:pointer;font-size:13px;color:var(--color-text-primary);text-align:left;transition:border-color .15s}
+.preset-btn:hover{border-color:var(--color-border-primary)}
+.preset-btn.active{border-color:#378ADD;background:var(--color-background-info);color:var(--color-text-info)}
+.preset-btn small{display:block;font-size:11px;color:var(--color-text-tertiary);margin-top:2px}
+.preset-btn.active small{color:var(--color-text-info)}
+.controls-row{display:flex;align-items:center;gap:12px;margin-bottom:.75rem}
+.controls-row label{font-size:13px;color:var(--color-text-secondary);min-width:60px}
+.controls-row input[type=range]{flex:1}
+.controls-row .val{font-size:13px;font-weight:500;min-width:42px;text-align:right;color:var(--color-text-primary)}
+.num-inputs{display:flex;gap:8px;align-items:center}
+.num-inputs input[type=number]{width:80px;padding:.35rem .5rem;border:0.5px solid var(--color-border-secondary);border-radius:var(--border-radius-md);font-size:14px;background:var(--color-background-secondary);color:var(--color-text-primary)}
+.num-inputs span{font-size:13px;color:var(--color-text-secondary)}
+.btn-row{display:flex;gap:8px;flex-wrap:wrap}
+button.primary{background:#378ADD;color:#fff;border:none;padding:.5rem 1.25rem;border-radius:var(--border-radius-md);font-size:14px;cursor:pointer;font-weight:500}
+button.primary:hover{background:#185FA5}
+button.secondary{background:transparent;border:0.5px solid var(--color-border-secondary);padding:.5rem 1.25rem;border-radius:var(--border-radius-md);font-size:14px;cursor:pointer;color:var(--color-text-primary)}
+button.secondary:hover{background:var(--color-background-secondary)}
+.info-bar{display:flex;gap:1rem;flex-wrap:wrap;margin-bottom:1rem}
+.info-chip{font-size:12px;color:var(--color-text-secondary);background:var(--color-background-secondary);padding:.25rem .6rem;border-radius:99px}
+.info-chip b{color:var(--color-text-primary)}
+.quality-row{display:flex;align-items:center;gap:8px}
+.quality-row select{padding:.35rem .5rem;border:0.5px solid var(--color-border-secondary);border-radius:var(--border-radius-md);font-size:13px;background:var(--color-background-secondary);color:var(--color-text-primary)}
+.tab-bar{display:flex;gap:4px;margin-bottom:1rem}
+.tab{padding:.4rem .9rem;border-radius:var(--border-radius-md);font-size:13px;cursor:pointer;color:var(--color-text-secondary);border:none;background:transparent}
+.tab.active{background:var(--color-background-secondary);color:var(--color-text-primary);font-weight:500}
+.hidden{display:none}
+.result-info{font-size:13px;color:var(--color-text-secondary);margin-top:.5rem}
+</style>
+<h2 class="sr-only">写真リサイズ・トリミングアプリ — 画像を読み込んでサイズ変更やトリミングができます</h2>
+<div id="app">
+<div class="section" id="upload-section">
+  <div class="section-title"><i class="ti ti-photo" aria-hidden="true"></i> 写真を読み込む</div>
+  <div class="drop-zone" id="drop-zone">
+    <i class="ti ti-upload" aria-hidden="true"></i>
+    <p>ここにファイルをドラッグ＆ドロップ</p>
+    <p style="margin:.25rem 0">または</p>
+    <button class="secondary" onclick="document.getElementById('file-input').click()">ファイルを選択</button>
+    <br><small style="margin-top:.5rem;display:block">JPG・PNG・HEIC・WebP対応</small>
+  </div>
+  <input type="file" id="file-input" accept="image/*" style="display:none">
+</div>
+
+<div class="section hidden" id="editor-section">
+  <div class="info-bar" id="info-bar"></div>
+  <div class="tab-bar">
+    <button class="tab active" onclick="switchTab('resize')">リサイズ</button>
+    <button class="tab" onclick="switchTab('crop')">トリミング</button>
+    <button class="tab" onclick="switchTab('export')">書き出し</button>
+  </div>
+
+  <div id="tab-resize">
+    <div class="section-title">プリセット</div>
+    <div class="preset-grid" id="preset-grid">
+      <button class="preset-btn" onclick="applyPreset(1920,1080)">フルHD<small>1920×1080</small></button>
+      <button class="preset-btn" onclick="applyPreset(1280,960)">メール大<small>1280×960</small></button>
+      <button class="preset-btn" onclick="applyPreset(800,600)">メール中<small>800×600</small></button>
+      <button class="preset-btn" onclick="applyPreset(640,480)">メール小<small>640×480</small></button>
+      <button class="preset-btn" onclick="applyPreset(480,480)">SNS正方形<small>480×480</small></button>
+      <button class="preset-btn" onclick="applyPreset(0,0,'half')">50%縮小<small>現在の半分</small></button>
+    </div>
+    <div class="section-title" style="margin-top:1rem">カスタムサイズ</div>
+    <div class="num-inputs" style="margin-bottom:.75rem">
+      <input type="number" id="rw" placeholder="幅" min="1">
+      <span>×</span>
+      <input type="number" id="rh" placeholder="高さ">
+      <span>px</span>
+      <label style="font-size:12px;color:var(--color-text-secondary);display:flex;align-items:center;gap:4px;margin-left:4px">
+        <input type="checkbox" id="lock-ratio" checked> 縦横比を維持
+      </label>
+    </div>
+    <div class="btn-row">
+      <button class="primary" onclick="applyResize()"><i class="ti ti-resize" aria-hidden="true"></i> リサイズ実行</button>
+      <button class="secondary" onclick="resetImage()"><i class="ti ti-refresh" aria-hidden="true"></i> 元に戻す</button>
+    </div>
+  </div>
+
+  <div id="tab-crop" class="hidden">
+    <div class="section-title">トリミング比率</div>
+    <div class="preset-grid" style="margin-bottom:1rem">
+      <button class="preset-btn" id="crop-free" onclick="setCropRatio(0,0,'free')">自由<small>フリーハンド</small></button>
+      <button class="preset-btn" onclick="setCropRatio(1,1)">正方形<small>1:1</small></button>
+      <button class="preset-btn" onclick="setCropRatio(4,3)">4:3<small>標準</small></button>
+      <button class="preset-btn" onclick="setCropRatio(16,9)">16:9<small>ワイド</small></button>
+      <button class="preset-btn" onclick="setCropRatio(3,4)">3:4<small>縦長</small></button>
+    </div>
+    <div class="canvas-wrap" id="canvas-wrap">
+      <canvas id="preview-canvas"></canvas>
+      <div class="crop-overlay" id="crop-overlay">
+        <div class="crop-box" id="crop-box" style="display:none">
+          <div class="crop-handle ch-tl" data-corner="tl"></div>
+          <div class="crop-handle ch-tr" data-corner="tr"></div>
+          <div class="crop-handle ch-bl" data-corner="bl"></div>
+          <div class="crop-handle ch-br" data-corner="br"></div>
+        </div>
+      </div>
+    </div>
+    <div style="font-size:12px;color:var(--color-text-tertiary);margin:.5rem 0 .75rem">画像上をドラッグして範囲を選択してください</div>
+    <div class="btn-row">
+      <button class="primary" onclick="applyCrop()"><i class="ti ti-crop" aria-hidden="true"></i> トリミング実行</button>
+      <button class="secondary" onclick="resetCrop()"><i class="ti ti-x" aria-hidden="true"></i> 選択解除</button>
+      <button class="secondary" onclick="resetImage()"><i class="ti ti-refresh" aria-hidden="true"></i> 元に戻す</button>
+    </div>
+  </div>
+
+  <div id="tab-export" class="hidden">
+    <div class="section-title">書き出し設定</div>
+    <div class="controls-row">
+      <label>形式</label>
+      <div class="quality-row">
+        <select id="fmt">
+          <option value="jpeg">JPEG（メール向け）</option>
+          <option value="png">PNG（高品質）</option>
+          <option value="webp">WebP（軽量）</option>
+        </select>
+      </div>
+    </div>
+    <div class="controls-row" id="quality-wrap">
+      <label>品質</label>
+      <input type="range" id="quality" min="10" max="100" value="85" oninput="document.getElementById('qval').textContent=this.value+'%'">
+      <span class="val" id="qval">85%</span>
+    </div>
+    <div id="export-preview" style="margin:.75rem 0"></div>
+    <div class="btn-row">
+      <button class="primary" onclick="exportImage()"><i class="ti ti-download" aria-hidden="true"></i> ダウンロード</button>
+      <button class="secondary" onclick="previewExport()"><i class="ti ti-eye" aria-hidden="true"></i> サイズ確認</button>
+    </div>
+    <div class="result-info" id="result-info"></div>
+  </div>
+</div>
+</div>
+
+<script>
+let origImg=null,workCanvas=document.createElement('canvas'),workCtx=workCanvas.getContext('2d');
+let origWidth=0,origHeight=0,cropRatioW=0,cropRatioH=0;
+let isDragging=false,isResizingCrop=false,dragStartX=0,dragStartY=0,activeCorner=null;
+let cropBox={x:0,y:0,w:0,h:0};
+const pc=document.getElementById('preview-canvas');
+const pctx=pc.getContext('2d');
+const cropBoxEl=document.getElementById('crop-box');
+const canvasWrap=document.getElementById('canvas-wrap');
+
+document.getElementById('file-input').addEventListener('change',e=>{if(e.target.files[0])loadImage(e.target.files[0])});
+const dz=document.getElementById('drop-zone');
+dz.addEventListener('dragover',e=>{e.preventDefault();dz.classList.add('drag-over')});
+dz.addEventListener('dragleave',()=>dz.classList.remove('drag-over'));
+dz.addEventListener('drop',e=>{e.preventDefault();dz.classList.remove('drag-over');if(e.dataTransfer.files[0])loadImage(e.dataTransfer.files[0])});
+
+function loadImage(file){
+  const url=URL.createObjectURL(file);
+  const img=new Image();
+  img.onload=()=>{
+    origImg=img;origWidth=img.width;origHeight=img.height;
+    workCanvas.width=img.width;workCanvas.height=img.height;
+    workCtx.drawImage(img,0,0);
+    renderPreview();
+    document.getElementById('upload-section').classList.add('hidden');
+    document.getElementById('editor-section').classList.remove('hidden');
+    updateInfoBar(file.name,img.width,img.height,file.size);
+    document.getElementById('rw').value=img.width;
+    document.getElementById('rh').value=img.height;
+  };
+  img.src=url;
+}
+
+function renderPreview(){
+  const maxW=640,maxH=380;
+  let w=workCanvas.width,h=workCanvas.height;
+  const scale=Math.min(maxW/w,maxH/h,1);
+  pc.width=Math.round(w*scale);pc.height=Math.round(h*scale);
+  pctx.drawImage(workCanvas,0,0,pc.width,pc.height);
+  resetCrop();
+}
+
+function updateInfoBar(name,w,h,size){
+  const bar=document.getElementById('info-bar');
+  bar.innerHTML=`<span class="info-chip">📄 <b>${name||'画像'}</b></span>
+  <span class="info-chip">サイズ <b>${w} × ${h} px</b></span>
+  ${size?`<span class="info-chip">容量 <b>${(size/1024).toFixed(0)} KB</b></span>`:''}`;
+}
+
+function switchTab(t){
+  ['resize','crop','export'].forEach(id=>{
+    document.getElementById('tab-'+id).classList.toggle('hidden',id!==t);
+  });
+  document.querySelectorAll('.tab').forEach((btn,i)=>{
+    btn.classList.toggle('active',['resize','crop','export'][i]===t);
+  });
+  if(t==='crop'){canvasWrap.style.display='flex';renderPreview();}
+  else canvasWrap.style.display='';
+}
+
+function applyPreset(w,h,mode){
+  document.querySelectorAll('.preset-btn').forEach(b=>b.classList.remove('active'));
+  event.target.closest('.preset-btn').classList.add('active');
+  if(mode==='half'){w=Math.round(workCanvas.width/2);h=Math.round(workCanvas.height/2);}
+  document.getElementById('rw').value=w;
+  document.getElementById('rh').value=h;
+}
+
+document.getElementById('rw').addEventListener('input',function(){
+  if(document.getElementById('lock-ratio').checked&&workCanvas.height>0){
+    document.getElementById('rh').value=Math.round(this.value*(workCanvas.height/workCanvas.width));
+  }
+});
+document.getElementById('rh').addEventListener('input',function(){
+  if(document.getElementById('lock-ratio').checked&&workCanvas.width>0){
+    document.getElementById('rw').value=Math.round(this.value*(workCanvas.width/workCanvas.height));
+  }
+});
+
+function applyResize(){
+  const w=parseInt(document.getElementById('rw').value)||workCanvas.width;
+  const h=parseInt(document.getElementById('rh').value)||workCanvas.height;
+  const tmp=document.createElement('canvas');tmp.width=w;tmp.height=h;
+  const ctx=tmp.getContext('2d');ctx.imageSmoothingQuality='high';
+  ctx.drawImage(workCanvas,0,0,w,h);
+  workCanvas.width=w;workCanvas.height=h;
+  workCtx.drawImage(tmp,0,0);
+  renderPreview();
+  updateInfoBar(null,w,h,null);
+}
+
+function resetImage(){
+  if(!origImg)return;
+  workCanvas.width=origWidth;workCanvas.height=origHeight;
+  workCtx.drawImage(origImg,0,0);
+  renderPreview();
+  updateInfoBar(null,origWidth,origHeight,null);
+  document.getElementById('rw').value=origWidth;
+  document.getElementById('rh').value=origHeight;
+  document.querySelectorAll('.preset-btn').forEach(b=>b.classList.remove('active'));
+}
+
+function setCropRatio(rw,rh,mode){
+  cropRatioW=rw;cropRatioH=rh;
+  document.querySelectorAll('#tab-crop .preset-btn').forEach(b=>b.classList.remove('active'));
+  event.target.closest('.preset-btn').classList.add('active');
+  resetCrop();
+}
+
+function resetCrop(){
+  cropBox={x:0,y:0,w:0,h:0};
+  cropBoxEl.style.display='none';
+  isDragging=false;isResizingCrop=false;
+}
+
+function getScaleFactor(){return workCanvas.width/pc.width;}
+
+function pxToDisplay(v){return v/getScaleFactor();}
+function displayToPx(v){return v*getScaleFactor();}
+
+function updateCropBoxDisplay(){
+  if(cropBox.w===0&&cropBox.h===0){cropBoxEl.style.display='none';return;}
+  cropBoxEl.style.display='block';
+  cropBoxEl.style.left=pxToDisplay(cropBox.x)+'px';
+  cropBoxEl.style.top=pxToDisplay(cropBox.y)+'px';
+  cropBoxEl.style.width=pxToDisplay(cropBox.w)+'px';
+  cropBoxEl.style.height=pxToDisplay(cropBox.h)+'px';
+}
+
+const overlay=document.getElementById('crop-overlay');
+overlay.addEventListener('mousedown',onCropMouseDown);
+overlay.addEventListener('mousemove',onCropMouseMove);
+overlay.addEventListener('mouseup',onCropMouseUp);
+overlay.addEventListener('touchstart',e=>onCropMouseDown(e.touches[0]),{passive:true});
+overlay.addEventListener('touchmove',e=>{e.preventDefault();onCropMouseMove(e.touches[0])},{passive:false});
+overlay.addEventListener('touchend',e=>onCropMouseUp(e.changedTouches[0]));
+cropBoxEl.querySelectorAll('.crop-handle').forEach(h=>{
+  h.addEventListener('mousedown',e=>{e.stopPropagation();activeCorner=h.dataset.corner;isResizingCrop=true;dragStartX=e.clientX;dragStartY=e.clientY;});
+  h.addEventListener('touchstart',e=>{e.stopPropagation();const t=e.touches[0];activeCorner=h.dataset.corner;isResizingCrop=true;dragStartX=t.clientX;dragStartY=t.clientY;},{passive:true});
+});
+
+function getRelPos(e){
+  const r=pc.getBoundingClientRect();
+  return{x:Math.max(0,Math.min(e.clientX-r.left,pc.width)),y:Math.max(0,Math.min(e.clientY-r.top,pc.height))};
+}
+
+function onCropMouseDown(e){
+  if(isResizingCrop)return;
+  const pos=getRelPos(e);
+  dragStartX=pos.x;dragStartY=pos.y;
+  cropBox.x=displayToPx(pos.x);cropBox.y=displayToPx(pos.y);cropBox.w=0;cropBox.h=0;
+  isDragging=true;
+}
+function onCropMouseMove(e){
+  if(isResizingCrop){
+    const dx=(e.clientX-dragStartX)*getScaleFactor();
+    const dy=(e.clientY-dragStartY)*getScaleFactor();
+    dragStartX=e.clientX;dragStartY=e.clientY;
+    let{x,y,w,h}=cropBox;
+    if(activeCorner==='tl'){x+=dx;y+=dy;w-=dx;h-=dy;}
+    if(activeCorner==='tr'){w+=dx;y+=dy;h-=dy;}
+    if(activeCorner==='bl'){x+=dx;w-=dx;h+=dy;}
+    if(activeCorner==='br'){w+=dx;h+=dy;}
+    if(w>10&&h>10){cropBox={x,y,w,h};updateCropBoxDisplay();}
+    return;
+  }
+  if(!isDragging)return;
+  const pos=getRelPos(e);
+  let w=displayToPx(pos.x)-cropBox.x;
+  let h=displayToPx(pos.y)-cropBox.y;
+  if(cropRatioW>0&&cropRatioH>0){const ratio=cropRatioW/cropRatioH;h=w/ratio;}
+  cropBox.w=Math.abs(w);cropBox.h=Math.abs(h);
+  if(w<0)cropBox.x=displayToPx(pos.x);
+  if(h<0)cropBox.y=displayToPx(pos.y);
+  updateCropBoxDisplay();
+}
+function onCropMouseUp(){isDragging=false;isResizingCrop=false;activeCorner=null;}
+
+function applyCrop(){
+  if(cropBox.w<4||cropBox.h<4){alert('トリミング範囲を選択してください');return;}
+  const x=Math.round(Math.max(0,cropBox.x));
+  const y=Math.round(Math.max(0,cropBox.y));
+  const w=Math.round(Math.min(cropBox.w,workCanvas.width-x));
+  const h=Math.round(Math.min(cropBox.h,workCanvas.height-y));
+  if(w<=0||h<=0){alert('範囲が正しくありません');return;}
+  const tmp=document.createElement('canvas');tmp.width=w;tmp.height=h;
+  tmp.getContext('2d').drawImage(workCanvas,x,y,w,h,0,0,w,h);
+  workCanvas.width=w;workCanvas.height=h;
+  workCtx.drawImage(tmp,0,0);
+  renderPreview();
+  updateInfoBar(null,w,h,null);
+}
+
+function previewExport(){
+  const fmt=document.getElementById('fmt').value;
+  const q=parseInt(document.getElementById('quality').value)/100;
+  const dataURL=workCanvas.toDataURL('image/'+fmt,q);
+  const bytes=Math.round((dataURL.length*3)/4);
+  document.getElementById('result-info').innerHTML=
+    `✅ 書き出しサイズ: <b>${workCanvas.width} × ${workCanvas.height} px</b>　推定容量: <b>${(bytes/1024).toFixed(0)} KB</b>`;
+}
+
+function exportImage(){
+  const fmt=document.getElementById('fmt').value;
+  const q=parseInt(document.getElementById('quality').value)/100;
+  const dataURL=workCanvas.toDataURL('image/'+fmt,q);
+  const a=document.createElement('a');
+  a.href=dataURL;
+  a.download='resized_photo.'+(fmt==='jpeg'?'jpg':fmt);
+  a.click();
+  const bytes=Math.round((dataURL.length*3)/4);
+  document.getElementById('result-info').innerHTML=
+    `✅ ダウンロード完了！　${workCanvas.width} × ${workCanvas.height} px　/ 約 ${(bytes/1024).toFixed(0)} KB`;
+}
+
+document.getElementById('fmt').addEventListener('change',function(){
+  document.getElementById('quality-wrap').style.display=this.value==='png'?'none':'flex';
+});
+</script>

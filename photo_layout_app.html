@@ -1,0 +1,370 @@
+
+<h2 class="sr-only">写真レイアウトアプリ — 用紙サイズと枚数を設定して均等配置を確認できます</h2>
+
+<style>
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body { font-family: var(--font-sans); }
+.app { display: grid; grid-template-columns: 260px 1fr; gap: 0; min-height: 600px; }
+.panel { padding: 1.5rem; border-right: 0.5px solid var(--color-border-tertiary); display: flex; flex-direction: column; gap: 1.25rem; }
+.canvas-area { padding: 1.5rem; display: flex; flex-direction: column; align-items: center; gap: 1rem; background: var(--color-background-tertiary); }
+.section-label { font-size: 11px; font-weight: 500; text-transform: uppercase; letter-spacing: 0.06em; color: var(--color-text-tertiary); margin-bottom: 0.5rem; }
+.control-row { display: flex; flex-direction: column; gap: 4px; }
+.slider-row { display: flex; align-items: center; gap: 8px; }
+.slider-row input[type=range] { flex: 1; }
+.slider-val { font-size: 13px; font-weight: 500; min-width: 36px; text-align: right; color: var(--color-text-primary); }
+.select-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.opt-btn { background: var(--color-background-secondary); border: 0.5px solid var(--color-border-tertiary); border-radius: var(--border-radius-md); padding: 6px 4px; font-size: 12px; font-weight: 500; cursor: pointer; text-align: center; color: var(--color-text-secondary); transition: all 0.15s; }
+.opt-btn.active { background: var(--color-background-primary); border-color: var(--color-border-primary); color: var(--color-text-primary); box-shadow: 0 0 0 1.5px var(--color-border-primary); }
+.info-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.info-card { background: var(--color-background-secondary); border-radius: var(--border-radius-md); padding: 10px 12px; }
+.info-card .num { font-size: 18px; font-weight: 500; color: var(--color-text-primary); }
+.info-card .lbl { font-size: 11px; color: var(--color-text-tertiary); margin-top: 2px; }
+.paper { position: relative; background: white; box-shadow: 0 2px 12px rgba(0,0,0,0.12); overflow: hidden; cursor: default; }
+.photo-slot { position: absolute; background: var(--color-background-secondary); border: 0.5px solid var(--color-border-tertiary); overflow: hidden; display: flex; align-items: center; justify-content: center; transition: all 0.2s; }
+.photo-slot.has-photo { border: none; }
+.photo-slot img { width: 100%; height: 100%; object-fit: cover; }
+.photo-slot .placeholder { display: flex; flex-direction: column; align-items: center; gap: 4px; }
+.photo-slot .placeholder i { font-size: 20px; color: var(--color-text-tertiary); }
+.photo-slot .placeholder span { font-size: 9px; color: var(--color-text-tertiary); }
+.photo-slot:hover .placeholder i { color: var(--color-text-secondary); }
+.upload-btn { width: 100%; padding: 10px; border: 0.5px dashed var(--color-border-secondary); border-radius: var(--border-radius-md); background: transparent; color: var(--color-text-secondary); font-size: 13px; cursor: pointer; transition: all 0.15s; display: flex; align-items: center; justify-content: center; gap: 6px; }
+.upload-btn:hover { background: var(--color-background-secondary); }
+.print-btn { width: 100%; padding: 10px; border: 0.5px solid var(--color-border-primary); border-radius: var(--border-radius-md); background: var(--color-background-primary); color: var(--color-text-primary); font-size: 13px; font-weight: 500; cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 6px; }
+.print-btn:hover { background: var(--color-background-secondary); }
+.dimension-label { font-size: 11px; color: var(--color-text-tertiary); }
+.photo-count-row { display: flex; gap: 6px; flex-wrap: wrap; }
+.count-btn { padding: 5px 10px; border-radius: var(--border-radius-md); border: 0.5px solid var(--color-border-tertiary); background: var(--color-background-secondary); font-size: 12px; font-weight: 500; cursor: pointer; color: var(--color-text-secondary); }
+.count-btn.active { background: var(--color-background-primary); border-color: var(--color-border-primary); color: var(--color-text-primary); box-shadow: 0 0 0 1.5px var(--color-border-primary); }
+.ratio-row { display: flex; gap: 6px; flex-wrap: wrap; }
+#file-input { display: none; }
+</style>
+
+<div class="app">
+  <div class="panel">
+    <div>
+      <div class="section-label">用紙サイズ</div>
+      <div class="select-grid">
+        <button class="opt-btn active" data-paper="A4">A4</button>
+        <button class="opt-btn" data-paper="A3">A3</button>
+        <button class="opt-btn" data-paper="A5">A5</button>
+        <button class="opt-btn" data-paper="Letter">Letter</button>
+        <button class="opt-btn" data-paper="2L">2Lサイズ</button>
+        <button class="opt-btn" data-paper="L">Lサイズ</button>
+      </div>
+    </div>
+
+    <div>
+      <div class="section-label">向き</div>
+      <div class="select-grid">
+        <button class="opt-btn active" data-orient="portrait"><i class="ti ti-rectangle-vertical" aria-hidden="true"></i> 縦</button>
+        <button class="opt-btn" data-orient="landscape"><i class="ti ti-rectangle-horizontal" aria-hidden="true"></i> 横</button>
+      </div>
+    </div>
+
+    <div>
+      <div class="section-label">枚数</div>
+      <div class="photo-count-row">
+        <button class="count-btn" data-count="1">1</button>
+        <button class="count-btn" data-count="2">2</button>
+        <button class="count-btn" data-count="4">4</button>
+        <button class="count-btn active" data-count="6">6</button>
+        <button class="count-btn" data-count="8">8</button>
+        <button class="count-btn" data-count="9">9</button>
+        <button class="count-btn" data-count="12">12</button>
+        <button class="count-btn" data-count="16">16</button>
+      </div>
+    </div>
+
+    <div>
+      <div class="section-label">写真の縦横比</div>
+      <div class="ratio-row">
+        <button class="opt-btn active" data-ratio="auto" style="flex:1">自動</button>
+        <button class="opt-btn" data-ratio="4:3" style="flex:1">4:3</button>
+        <button class="opt-btn" data-ratio="3:2" style="flex:1">3:2</button>
+        <button class="opt-btn" data-ratio="1:1" style="flex:1">正方形</button>
+        <button class="opt-btn" data-ratio="16:9" style="flex:1">16:9</button>
+      </div>
+    </div>
+
+    <div>
+      <div class="section-label">余白 (mm)</div>
+      <div class="control-row">
+        <div class="slider-row">
+          <span style="font-size:12px;color:var(--color-text-secondary);min-width:40px">外側</span>
+          <input type="range" id="margin-outer" min="0" max="30" value="10" step="1">
+          <span class="slider-val" id="margin-outer-val">10</span>
+        </div>
+        <div class="slider-row">
+          <span style="font-size:12px;color:var(--color-text-secondary);min-width:40px">内側</span>
+          <input type="range" id="margin-inner" min="0" max="20" value="4" step="1">
+          <span class="slider-val" id="margin-inner-val">4</span>
+        </div>
+      </div>
+    </div>
+
+    <div class="info-grid">
+      <div class="info-card">
+        <div class="num" id="info-w">—</div>
+        <div class="lbl">写真 幅 (mm)</div>
+      </div>
+      <div class="info-card">
+        <div class="num" id="info-h">—</div>
+        <div class="lbl">写真 高さ (mm)</div>
+      </div>
+    </div>
+
+    <div style="display:flex;flex-direction:column;gap:8px;margin-top:auto">
+      <input type="file" id="file-input" accept="image/*" multiple>
+      <button class="upload-btn" id="upload-btn">
+        <i class="ti ti-upload" aria-hidden="true"></i> 写真を選択
+      </button>
+      <button class="print-btn" id="print-btn">
+        <i class="ti ti-printer" aria-hidden="true"></i> 印刷プレビュー
+      </button>
+    </div>
+  </div>
+
+  <div class="canvas-area" id="canvas-area">
+    <div class="dimension-label" id="dim-label">A4 — 210 × 297 mm (縦)</div>
+    <div class="paper" id="paper"></div>
+  </div>
+</div>
+
+<script>
+const PAPERS = {
+  A4:     { w: 210, h: 297 },
+  A3:     { w: 297, h: 420 },
+  A5:     { w: 148, h: 210 },
+  Letter: { w: 216, h: 279 },
+  '2L':   { w: 127, h: 178 },
+  'L':    { w: 89,  h: 127 },
+};
+
+const RATIOS = {
+  'auto': null,
+  '4:3': 4/3,
+  '3:2': 3/2,
+  '1:1': 1,
+  '16:9': 16/9,
+};
+
+let state = {
+  paper: 'A4',
+  orient: 'portrait',
+  count: 6,
+  marginOuter: 10,
+  marginInner: 4,
+  ratio: 'auto',
+  photos: [],
+};
+
+let uploadedImages = [];
+
+function getPaperDims() {
+  const p = PAPERS[state.paper];
+  return state.orient === 'portrait'
+    ? { w: p.w, h: p.h }
+    : { w: p.h, h: p.w };
+}
+
+function getBestGrid(n) {
+  const { w, h } = getPaperDims();
+  const aspect = w / h;
+  let best = { cols: n, rows: 1, score: Infinity };
+  for (let cols = 1; cols <= n; cols++) {
+    const rows = Math.ceil(n / cols);
+    if (cols * rows < n) continue;
+    const cellW = w / cols;
+    const cellH = h / rows;
+    const cellAspect = cellW / cellH;
+    const score = Math.abs(Math.log(cellAspect) - Math.log(aspect > 1 ? 4/3 : 3/4));
+    if (score < best.score) best = { cols, rows, score };
+  }
+  return best;
+}
+
+function computeLayout() {
+  const { w: pw, h: ph } = getPaperDims();
+  const { cols, rows } = getBestGrid(state.count);
+  const mo = state.marginOuter;
+  const mi = state.marginInner;
+
+  const totalW = pw - 2 * mo;
+  const totalH = ph - 2 * mo;
+  const slotW = (totalW - (cols - 1) * mi) / cols;
+  const slotH = (totalH - (rows - 1) * mi) / rows;
+
+  let photoW = slotW, photoH = slotH;
+  if (state.ratio !== 'auto') {
+    const r = RATIOS[state.ratio];
+    if (slotW / slotH > r) {
+      photoW = slotH * r;
+    } else {
+      photoH = slotW / r;
+    }
+  }
+
+  return { pw, ph, cols, rows, slotW, slotH, photoW, photoH, mo, mi };
+}
+
+const SCALE_MAX = 480;
+
+function render() {
+  const L = computeLayout();
+  const { pw, ph, cols, rows, slotW, slotH, photoW, photoH, mo, mi } = L;
+
+  const scale = Math.min(SCALE_MAX / pw, 540 / ph);
+  const paperEl = document.getElementById('paper');
+  const canvasW = Math.round(pw * scale);
+  const canvasH = Math.round(ph * scale);
+  paperEl.style.width = canvasW + 'px';
+  paperEl.style.height = canvasH + 'px';
+  paperEl.innerHTML = '';
+
+  document.getElementById('dim-label').textContent =
+    `${state.paper} — ${pw} × ${ph} mm (${state.orient === 'portrait' ? '縦' : '横'})`;
+  document.getElementById('info-w').textContent = Math.round(photoW) + '';
+  document.getElementById('info-h').textContent = Math.round(photoH) + '';
+
+  for (let i = 0; i < state.count; i++) {
+    const col = i % cols;
+    const row = Math.floor(i / cols);
+    const slotX = mo + col * (slotW + mi);
+    const slotY = mo + row * (slotH + mi);
+    const offsetX = (slotW - photoW) / 2;
+    const offsetY = (slotH - photoH) / 2;
+
+    const slot = document.createElement('div');
+    slot.className = 'photo-slot' + (uploadedImages[i] ? ' has-photo' : '');
+    slot.style.left = Math.round((slotX + offsetX) * scale) + 'px';
+    slot.style.top = Math.round((slotY + offsetY) * scale) + 'px';
+    slot.style.width = Math.round(photoW * scale) + 'px';
+    slot.style.height = Math.round(photoH * scale) + 'px';
+
+    if (uploadedImages[i]) {
+      const img = document.createElement('img');
+      img.src = uploadedImages[i];
+      slot.appendChild(img);
+    } else {
+      const ph2 = document.createElement('div');
+      ph2.className = 'placeholder';
+      ph2.innerHTML = `<i class="ti ti-photo" aria-hidden="true"></i><span>${i+1}</span>`;
+      slot.appendChild(ph2);
+    }
+
+    slot.addEventListener('click', () => {
+      const fi = document.createElement('input');
+      fi.type = 'file'; fi.accept = 'image/*';
+      fi.onchange = e => {
+        const file = e.target.files[0];
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = ev => { uploadedImages[i] = ev.target.result; render(); };
+        reader.readAsDataURL(file);
+      };
+      fi.click();
+    });
+    paperEl.appendChild(slot);
+  }
+}
+
+document.querySelectorAll('[data-paper]').forEach(btn => {
+  btn.addEventListener('click', () => {
+    document.querySelectorAll('[data-paper]').forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+    state.paper = btn.dataset.paper;
+    render();
+  });
+});
+
+document.querySelectorAll('[data-orient]').forEach(btn => {
+  btn.addEventListener('click', () => {
+    document.querySelectorAll('[data-orient]').forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+    state.orient = btn.dataset.orient;
+    render();
+  });
+});
+
+document.querySelectorAll('.count-btn').forEach(btn => {
+  btn.addEventListener('click', () => {
+    document.querySelectorAll('.count-btn').forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+    state.count = parseInt(btn.dataset.count);
+    render();
+  });
+});
+
+document.querySelectorAll('[data-ratio]').forEach(btn => {
+  btn.addEventListener('click', () => {
+    document.querySelectorAll('[data-ratio]').forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+    state.ratio = btn.dataset.ratio;
+    render();
+  });
+});
+
+['margin-outer', 'margin-inner'].forEach(id => {
+  const el = document.getElementById(id);
+  const val = document.getElementById(id + '-val');
+  el.addEventListener('input', () => {
+    val.textContent = el.value;
+    state[id === 'margin-outer' ? 'marginOuter' : 'marginInner'] = parseInt(el.value);
+    render();
+  });
+});
+
+document.getElementById('upload-btn').addEventListener('click', () => {
+  document.getElementById('file-input').click();
+});
+
+document.getElementById('file-input').addEventListener('change', e => {
+  const files = Array.from(e.target.files);
+  files.forEach((file, idx) => {
+    const reader = new FileReader();
+    const slot = uploadedImages.length + idx;
+    reader.onload = ev => {
+      uploadedImages[slot] = ev.target.result;
+      render();
+    };
+    reader.readAsDataURL(file);
+  });
+});
+
+document.getElementById('print-btn').addEventListener('click', () => {
+  const paper = document.getElementById('paper');
+  const L = computeLayout();
+  const DPI = 96;
+  const mmToPx = mm => Math.round(mm * DPI / 25.4);
+  const pw = mmToPx(L.pw), ph = mmToPx(L.ph);
+
+  const win = window.open('', '_blank');
+  let html = `<!DOCTYPE html><html><head><style>
+    @page { size: ${L.pw}mm ${L.ph}mm; margin: 0; }
+    body { margin: 0; padding: 0; width: ${L.pw}mm; height: ${L.ph}mm; }
+    .paper { position: relative; width: ${L.pw}mm; height: ${L.ph}mm; background: white; }
+    .slot { position: absolute; overflow: hidden; background: #f0f0f0; }
+    .slot img { width: 100%; height: 100%; object-fit: cover; }
+    .num { display: flex; align-items: center; justify-content: center; width: 100%; height: 100%; font-size: 14px; color: #999; }
+  </style></head><body><div class="paper">`;
+
+  const { cols, rows, slotW, slotH, photoW, photoH, mo, mi } = L;
+  for (let i = 0; i < state.count; i++) {
+    const col = i % cols;
+    const row = Math.floor(i / cols);
+    const slotX = mo + col * (slotW + mi) + (slotW - photoW) / 2;
+    const slotY = mo + row * (slotH + mi) + (slotH - photoH) / 2;
+    const imgSrc = uploadedImages[i] || '';
+    html += `<div class="slot" style="left:${slotX}mm;top:${slotY}mm;width:${photoW}mm;height:${photoH}mm;">`;
+    if (imgSrc) html += `<img src="${imgSrc}">`;
+    else html += `<div class="num">${i+1}</div>`;
+    html += `</div>`;
+  }
+  html += `</div></body></html>`;
+  win.document.write(html);
+  win.document.close();
+  win.onload = () => win.print();
+});
+
+render();
+</script>

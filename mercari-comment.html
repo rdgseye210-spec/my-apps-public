@@ -1,0 +1,407 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>メルカリ出品文ジェネレーター</title>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;500;700;900&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg: #ffffff;
+    --surface: #f5f5f5;
+    --surface2: #ffffff;
+    --border: #cccccc;
+    --text: #111111;
+    --muted: #555555;
+    --accent: #d32f2f;
+    --accent2: #e65100;
+    --green: #1b5e20;
+    --green-bg: #e8f5e9;
+    --blue: #0d47a1;
+    --blue-bg: #e3f2fd;
+    --orange-bg: #fff3e0;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: 'Noto Sans JP', sans-serif;
+    min-height: 100vh;
+    padding: 24px 16px 48px;
+    font-size: 16px;
+    line-height: 1.6;
+  }
+
+  .header {
+    margin-bottom: 28px;
+    border-bottom: 3px solid var(--accent);
+    padding-bottom: 16px;
+  }
+  .header-tag {
+    font-size: 11px;
+    letter-spacing: 2px;
+    color: var(--accent);
+    font-weight: 700;
+    margin-bottom: 8px;
+  }
+  .header h1 {
+    font-size: 24px;
+    font-weight: 900;
+    line-height: 1.3;
+    color: #111;
+  }
+  .header p {
+    color: var(--muted);
+    font-size: 14px;
+    margin-top: 6px;
+  }
+
+  .card {
+    background: var(--surface);
+    border: 2px solid var(--border);
+    border-radius: 12px;
+    padding: 20px;
+    margin-bottom: 16px;
+  }
+
+  .section-title {
+    font-size: 13px;
+    color: var(--muted);
+    font-weight: 700;
+    margin-bottom: 16px;
+    letter-spacing: 1px;
+  }
+
+  .field {
+    margin-bottom: 16px;
+  }
+  .field:last-child { margin-bottom: 0; }
+  .field label {
+    display: block;
+    font-size: 14px;
+    color: #222;
+    margin-bottom: 6px;
+    font-weight: 700;
+  }
+  .field input, .field select, .field textarea {
+    width: 100%;
+    background: #fff;
+    border: 2px solid #aaa;
+    border-radius: 8px;
+    color: #111;
+    font-family: 'Noto Sans JP', sans-serif;
+    font-size: 16px;
+    padding: 12px 14px;
+    outline: none;
+    transition: border-color 0.2s;
+    -webkit-appearance: none;
+  }
+  .field input:focus, .field select:focus, .field textarea:focus {
+    border-color: var(--accent);
+    background: #fffaf0;
+  }
+  .field textarea {
+    resize: vertical;
+    min-height: 88px;
+    line-height: 1.7;
+  }
+  .field select option { background: #fff; color: #111; }
+
+  .row2 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+
+  .btn-generate {
+    width: 100%;
+    background: var(--accent);
+    border: none;
+    border-radius: 10px;
+    color: #fff;
+    font-family: 'Noto Sans JP', sans-serif;
+    font-size: 17px;
+    font-weight: 900;
+    padding: 18px;
+    cursor: pointer;
+    transition: background 0.2s, transform 0.1s;
+    margin-bottom: 24px;
+    letter-spacing: 1px;
+  }
+  .btn-generate:hover { background: #b71c1c; }
+  .btn-generate:active { transform: scale(0.98); }
+  .btn-generate:disabled { background: #aaa; cursor: not-allowed; }
+
+  .loading {
+    text-align: center;
+    padding: 32px;
+    color: var(--muted);
+    font-size: 16px;
+    font-weight: 700;
+  }
+  .loading .dots::after {
+    content: '';
+    animation: dots 1.2s steps(4, end) infinite;
+  }
+  @keyframes dots {
+    0%   { content: ''; }
+    25%  { content: '.'; }
+    50%  { content: '..'; }
+    75%  { content: '...'; }
+  }
+
+  .results-title {
+    font-size: 14px;
+    font-weight: 700;
+    color: #333;
+    letter-spacing: 1px;
+    margin-bottom: 14px;
+  }
+
+  .results { display: flex; flex-direction: column; gap: 16px; }
+
+  .result-card {
+    border-radius: 12px;
+    overflow: hidden;
+    border: 2px solid;
+  }
+  .result-card.formal {
+    border-color: var(--blue);
+    background: var(--blue-bg);
+  }
+  .result-card.casual {
+    border-color: #e65100;
+    background: var(--orange-bg);
+  }
+
+  .result-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 12px 16px;
+    border-bottom: 2px solid;
+  }
+  .result-card.formal .result-header { border-color: var(--blue); background: #bbdefb; }
+  .result-card.casual .result-header { border-color: #e65100; background: #ffe0b2; }
+
+  .result-label {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 14px;
+    font-weight: 900;
+    color: #111;
+  }
+
+  .badge {
+    border-radius: 6px;
+    padding: 3px 10px;
+    font-size: 12px;
+    font-weight: 900;
+  }
+  .badge-formal { background: var(--blue); color: #fff; }
+  .badge-casual { background: #e65100; color: #fff; }
+
+  .result-body {
+    padding: 16px;
+    font-size: 15px;
+    line-height: 1.9;
+    color: #111;
+    white-space: pre-wrap;
+    word-break: break-word;
+  }
+
+  .btn-copy {
+    background: #fff;
+    border: 2px solid #888;
+    border-radius: 8px;
+    color: #333;
+    font-family: 'Noto Sans JP', sans-serif;
+    font-size: 13px;
+    font-weight: 700;
+    padding: 6px 14px;
+    cursor: pointer;
+    transition: all 0.2s;
+  }
+  .btn-copy.copied {
+    background: var(--green-bg);
+    border-color: var(--green);
+    color: var(--green);
+  }
+
+  .error {
+    background: #ffebee;
+    border: 2px solid var(--accent);
+    border-radius: 10px;
+    color: #b71c1c;
+    padding: 14px 16px;
+    font-size: 14px;
+    font-weight: 700;
+    line-height: 1.7;
+  }
+</style>
+</head>
+<body>
+
+<div class="header">
+  <div class="header-tag">MERCARI LISTING TOOL</div>
+  <h1>🏷️ メルカリ出品文<br>ジェネレーター</h1>
+  <p>情報を入力するだけで魅力的な説明文を自動生成します</p>
+</div>
+
+<div class="card">
+  <div class="section-title">📝 商品情報を入力してください</div>
+
+  <div class="field">
+    <label>商品名（必須）</label>
+    <input type="text" id="name" placeholder="例：ユニクロ フリースジャケット" />
+  </div>
+
+  <div class="row2">
+    <div class="field">
+      <label>状態（必須）</label>
+      <select id="condition">
+        <option value="">選んでください</option>
+        <option value="新品・未使用">新品・未使用</option>
+        <option value="未使用に近い">未使用に近い</option>
+        <option value="目立った傷や汚れなし">傷・汚れなし</option>
+        <option value="やや傷や汚れあり">やや傷・汚れあり</option>
+        <option value="傷や汚れあり">傷・汚れあり</option>
+        <option value="全体的に状態が悪い">状態が悪い</option>
+      </select>
+    </div>
+    <div class="field">
+      <label>販売価格</label>
+      <input type="text" id="price" placeholder="例：1,500円" />
+    </div>
+  </div>
+
+  <div class="field">
+    <label>サイズ・色・素材など</label>
+    <input type="text" id="size" placeholder="例：Mサイズ・ネイビー・ポリエステル100%" />
+  </div>
+
+  <div class="field">
+    <label>補足（傷の場所・購入経緯など）</label>
+    <textarea id="comment" placeholder="例：袖に小さな毛玉あり。2年前に購入、数回着用のみ。"></textarea>
+  </div>
+</div>
+
+<button class="btn-generate" id="generateBtn" onclick="generate()">
+  ✨ 説明文を生成する
+</button>
+
+<div id="output"></div>
+
+<script>
+async function generate() {
+  const name = document.getElementById('name').value.trim();
+  const condition = document.getElementById('condition').value;
+  const price = document.getElementById('price').value.trim();
+  const size = document.getElementById('size').value.trim();
+  const comment = document.getElementById('comment').value.trim();
+
+  if (!name || !condition) {
+    document.getElementById('output').innerHTML = `
+      <div class="error">⚠️ 商品名と状態は必須です。入力してください。</div>
+    `;
+    return;
+  }
+
+  const btn = document.getElementById('generateBtn');
+  btn.disabled = true;
+  btn.textContent = '生成中...';
+
+  document.getElementById('output').innerHTML = `
+    <div class="loading">AIが説明文を考えています<span class="dots"></span></div>
+  `;
+
+  const productInfo = `
+商品名：${name}
+状態：${condition}
+${price ? `価格：${price}` : ''}
+${size ? `サイズ・仕様：${size}` : ''}
+${comment ? `補足：${comment}` : ''}
+  `.trim();
+
+  const prompt = `メルカリの出品説明文を2パターン作成してください。
+
+【商品情報】
+${productInfo}
+
+【出力形式】
+以下のJSON形式のみで返してください。前置きや説明は不要です。
+
+{
+  "formal": "丁寧・信頼感重視のスタイルの説明文（200〜300文字）",
+  "casual": "親しみやすい・カジュアルなスタイルの説明文（200〜300文字）"
+}
+
+注意事項：
+- 絵文字を適度に使用する
+- 商品の魅力を引き出す表現を使う
+- 状態の説明は正直に、でも魅力的に
+- メルカリらしい自然な文体にする
+- JSONのみ返す（コードブロック不要）`;
+
+  try {
+    const response = await fetch("https://api.anthropic.com/v1/messages", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        model: "claude-sonnet-4-20250514",
+        max_tokens: 1000,
+        messages: [{ role: "user", content: prompt }]
+      })
+    });
+
+    const data = await response.json();
+    const text = data.content.map(i => i.text || '').join('');
+    const clean = text.replace(/```json|```/g, '').trim();
+    const parsed = JSON.parse(clean);
+
+    document.getElementById('output').innerHTML = `
+      <div class="results-title">✅ 生成された説明文</div>
+      <div class="results">
+        <div class="result-card formal">
+          <div class="result-header">
+            <div class="result-label">
+              <span class="badge badge-formal">丁寧</span>
+              信頼感・フォーマル
+            </div>
+            <button class="btn-copy" onclick="copyText(this, 'formal')">コピー</button>
+          </div>
+          <div class="result-body" id="formal">${parsed.formal}</div>
+        </div>
+        <div class="result-card casual">
+          <div class="result-header">
+            <div class="result-label">
+              <span class="badge badge-casual">カジュアル</span>
+              親しみやすい
+            </div>
+            <button class="btn-copy" onclick="copyText(this, 'casual')">コピー</button>
+          </div>
+          <div class="result-body" id="casual">${parsed.casual}</div>
+        </div>
+      </div>
+    `;
+  } catch (err) {
+    document.getElementById('output').innerHTML = `
+      <div class="error">⚠️ エラーが発生しました。もう一度お試しください。<br><small>${err.message}</small></div>
+    `;
+  }
+
+  btn.disabled = false;
+  btn.textContent = '✨ 説明文を生成する';
+}
+
+function copyText(btn, id) {
+  const text = document.getElementById(id).textContent;
+  navigator.clipboard.writeText(text).then(() => {
+    btn.textContent = '✓ コピー完了！';
+    btn.classList.add('copied');
+    setTimeout(() => {
+      btn.textContent = 'コピー';
+      btn.classList.remove('copied');
+    }, 2000);
+  });
+}
+</script>
+</body>
+</html>
